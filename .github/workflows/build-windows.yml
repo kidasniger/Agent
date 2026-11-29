@@ -24,11 +24,11 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
 
       - name: Build release EXE
-        run: gradlew.bat :packageReleaseExe --no-daemon -PZAGENT_VERSION_NAME=2.0.0 -PZAGENT_VERSION_CODE=2
+        run: .\\gradlew.bat :packageReleaseExe --no-daemon -PZAGENT_VERSION_NAME=2.0.0 -PZAGENT_VERSION_CODE=2
         shell: cmd
 
       - name: Build distribution ZIP
-        run: gradlew.bat :packageReleaseDistribution --no-daemon
+        run: .\\gradlew.bat :packageReleaseDistribution --no-daemon
         shell: cmd
 
       - name: Collect artifacts
