@@ -76,6 +76,9 @@ kotlin {
     jvmToolchain(21)
 }
 
+// 45k lignes de Kotlin : le compilateur exige un heap confortable — le heap
+// est réglé via kotlin.daemon.jvmargs dans gradle.properties (3g).
+
 compose.desktop {
     application {
         mainClass = "com.zagent.app.MainKt"
