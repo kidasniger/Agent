@@ -1,0 +1,59 @@
+name: Build Windows EXE
+
+on:
+  push:
+    branches: [main, desktop-compose]
+    paths: ['desktop-compose/**']
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: desktop-compose
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build release EXE
+        run: ./gradlew.bat :packageReleaseExe --no-daemon -PZAGENT_VERSION_NAME=%ZAGENT_VERSION% -PZAGENT_VERSION_CODE=2
+        env:
+          ZAGENT_VERSION: 2.0.0
+        shell: cmd
+
+      - name: Build distribution ZIP
+        run: ./gradlew.bat :packageReleaseDistribution --no-daemon
+        shell: cmd
+
+      - name: Collect artifacts
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path artifacts | Out-Null
+          $exe = Get-ChildItem -Recurse -Filter "*.exe" build/compose/binaries/main-release/ | Select-Object -First 1
+          if ($exe) { Copy-Item $exe.FullName artifacts/ZAgent.exe }
+          $zip = Get-ChildItem -Recurse -Filter "*.zip" build/compose/binaries/ | Select-Object -First 1
+          if ($zip) { Copy-Item $zip.FullName artifacts/ZAgent-windows.zip }
+          Get-ChildItem artifacts | ForEach-Object {
+            $hash = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
+            "$hash  $($_.Name)" | Out-File -Encoding ascii -Append "artifacts/$($_.Name).sha256"
+          }
+          Get-ChildItem artifacts
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ZAgent-windows
+          path: desktop-compose/artifacts/*
+
+      - name: Upload SHA-256 to release (si tag)
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: pwsh
+        run: echo "release auto via tag"
