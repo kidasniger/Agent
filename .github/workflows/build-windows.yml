@@ -3,7 +3,6 @@ name: Build Windows EXE
 on:
   push:
     branches: [main, desktop-compose]
-    paths: ['desktop-compose/**']
   workflow_dispatch:
 
 jobs:
@@ -25,13 +24,11 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
 
       - name: Build release EXE
-        run: ./gradlew.bat :packageReleaseExe --no-daemon -PZAGENT_VERSION_NAME=%ZAGENT_VERSION% -PZAGENT_VERSION_CODE=2
-        env:
-          ZAGENT_VERSION: 2.0.0
+        run: gradlew.bat :packageReleaseExe --no-daemon -PZAGENT_VERSION_NAME=2.0.0 -PZAGENT_VERSION_CODE=2
         shell: cmd
 
       - name: Build distribution ZIP
-        run: ./gradlew.bat :packageReleaseDistribution --no-daemon
+        run: gradlew.bat :packageReleaseDistribution --no-daemon
         shell: cmd
 
       - name: Collect artifacts
@@ -42,9 +39,11 @@ jobs:
           if ($exe) { Copy-Item $exe.FullName artifacts/ZAgent.exe }
           $zip = Get-ChildItem -Recurse -Filter "*.zip" build/compose/binaries/ | Select-Object -First 1
           if ($zip) { Copy-Item $zip.FullName artifacts/ZAgent-windows.zip }
-          Get-ChildItem artifacts | ForEach-Object {
-            $hash = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
-            "$hash  $($_.Name)" | Out-File -Encoding ascii -Append "artifacts/$($_.Name).sha256"
+          if ((Get-ChildItem artifacts).Count -gt 0) {
+            Get-ChildItem artifacts | ForEach-Object {
+              $hash = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
+              "$hash  $($_.Name)" | Out-File -Encoding ascii -Append "artifacts/$($_.Name).sha256"
+            }
           }
           Get-ChildItem artifacts
 
@@ -53,7 +52,10 @@ jobs:
           name: ZAgent-windows
           path: desktop-compose/artifacts/*
 
-      - name: Upload SHA-256 to release (si tag)
+      - name: Release (si tag)
         if: startsWith(github.ref, 'refs/tags/')
-        shell: pwsh
-        run: echo "release auto via tag"
+        uses: softprops/action-gh-release@v2
+        with:
+          files: desktop-compose/artifacts/*
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
