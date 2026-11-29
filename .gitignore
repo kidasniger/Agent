@@ -1,0 +1,25 @@
+# Fichiers generes
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+
+# Tests et cache
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Configuration locale et secrets
+.env
+config.local.json
+
+# Secrets jamais commis
+*.key
+credentials.json
+
+# Systeme
+.DS_Store
+Thumbs.db
