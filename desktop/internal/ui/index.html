@@ -1,0 +1,982 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ZAgent</title>
+<style>
+:root{
+  --bg:#0e1116; --panel:#141a22; --panel2:#1a2230; --line:#2a3442;
+  --text:#e6edf3; --dim:#8b98a8; --cyan:#4fd6e6; --green:#5ce08a;
+  --yellow:#e6c84f; --red:#f07178; --blue:#6cb6ff;
+  --mono:'Consolas','Cascadia Mono','Menlo','DejaVu Sans Mono',monospace;
+}
+*{box-sizing:border-box; margin:0; padding:0}
+html,body{height:100%}
+body{
+  background:var(--bg); color:var(--text);
+  font:14px/1.55 var(--mono); overflow:hidden;
+}
+#app{display:flex; height:100vh}
+
+/* ---- colonne de navigation ---- */
+#nav{
+  width:180px; min-width:180px; background:var(--panel);
+  border-right:1px solid var(--line); display:flex; flex-direction:column;
+}
+#brand{
+  padding:18px 14px 12px; border-bottom:1px solid var(--line);
+}
+#brand .t{color:var(--cyan); font-weight:bold; font-size:16px; letter-spacing:.5px}
+#brand .s{color:var(--dim); font-size:11px; margin-top:2px}
+.nav-btn{
+  display:block; width:100%; text-align:left; background:none; border:none;
+  color:var(--dim); font:inherit; padding:10px 14px; cursor:pointer;
+  border-left:3px solid transparent;
+}
+.nav-btn:hover{color:var(--text); background:var(--panel2)}
+.nav-btn.on{color:var(--cyan); border-left-color:var(--cyan); background:var(--panel2)}
+#navfoot{
+  margin-top:auto; padding:12px 14px; border-top:1px solid var(--line);
+  color:var(--dim); font-size:11px; line-height:1.6;
+}
+#navfoot .model{color:var(--cyan)}
+
+/* ---- zone principale ---- */
+#main{flex:1; display:flex; flex-direction:column; min-width:0}
+.screen{display:none; flex:1; flex-direction:column; min-height:0}
+.screen.on{display:flex}
+
+/* ---- ecran chat ---- */
+#chat{display:none}
+#chat.on{display:flex}
+#stream{
+  flex:1; overflow-y:auto; padding:18px 22px; scroll-behavior:smooth;
+}
+.rule{
+  color:var(--cyan); font-weight:bold; text-align:center;
+  overflow:hidden; white-space:nowrap; margin:10px 0;
+}
+.rule::before,.rule::after{
+  content:""; display:inline-block; width:40%; vertical-align:middle;
+  border-top:1px solid var(--line); margin:0 10px;
+}
+.subtitle{
+  text-align:center; color:var(--dim); font-size:12px; margin-bottom:6px;
+}
+.msg{margin:10px 0; max-width:100%; overflow-wrap:break-word}
+.msg .who{font-weight:bold}
+.msg.user .who{color:var(--cyan)}
+.msg.agent .who{color:var(--green)}
+.msg.tool .who{color:var(--yellow)}
+.msg .body{white-space:pre-wrap}
+.msg.agent .body{white-space:normal}
+.msg.agent .body p{margin:6px 0; white-space:pre-wrap}
+/* rendu markdown minimal : titres, gras, listes, code, blocs de code */
+.md h1,.md h2,.md h3{color:var(--cyan); margin:12px 0 4px}
+.md h1{font-size:17px}.md h2{font-size:15px}.md h3{font-size:14px}
+.md code{background:var(--panel2); padding:1px 5px; border-radius:3px; color:var(--yellow)}
+.md pre{
+  background:var(--panel2); border:1px solid var(--line); border-radius:6px;
+  padding:10px 12px; overflow-x:auto; margin:8px 0;
+}
+.md pre code{background:none; padding:0; color:var(--text)}
+.md ul{margin:6px 0 6px 20px}
+.md li{margin:2px 0}
+.md a{color:var(--blue)}
+.md blockquote{border-left:3px solid var(--line); color:var(--dim); padding-left:10px; margin:8px 0}
+
+/* ligne d'outil */
+.tooline{margin:6px 0; font-size:13px}
+.tooline .name{color:var(--yellow); font-weight:bold}
+.tooline .ok{color:var(--green)}
+.tooline .err{color:var(--red); font-weight:bold}
+.tooline .detail{color:var(--dim)}
+.statline{color:var(--dim); font-size:12px; margin:8px 0 2px}
+.cursor{display:inline-block; width:8px; height:15px; background:var(--green);
+  vertical-align:text-bottom; animation:blink 1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+
+/* taches (todos) */
+.todos{
+  border:1px solid var(--line); border-radius:6px; margin:10px 0;
+  background:var(--panel); max-width:560px;
+}
+.todos .hd{
+  color:var(--dim); font-size:11px; padding:4px 12px 0; letter-spacing:1px;
+}
+.todos table{width:100%; border-collapse:collapse}
+.todos td{padding:3px 10px; font-size:13px; vertical-align:top}
+.todos .st{width:30px; text-align:center; color:var(--dim)}
+.todos tr.done td{color:var(--dim)}
+.todos tr.active td{font-weight:bold}
+.todos tr.active .st{color:var(--cyan)}
+
+/* erreur / info */
+.errorbox{
+  border:1px solid var(--red); color:var(--red); border-radius:6px;
+  padding:10px 14px; margin:10px 0; max-width:560px; background:var(--panel);
+}
+.errorbox .hd{font-weight:bold; font-size:11px; letter-spacing:1px; margin-bottom:4px}
+.infobox{color:var(--cyan); margin:8px 0}
+
+/* zone de saisie */
+#inputzone{border-top:1px solid var(--line); padding:12px 22px; background:var(--panel)}
+#promptrow{display:flex; gap:8px; align-items:flex-end}
+#promptrow .gt{color:var(--cyan); font-weight:bold; font-size:16px; padding:8px 0}
+#input{
+  flex:1; background:var(--bg); border:1px solid var(--line); color:var(--text);
+  font:inherit; padding:8px 10px; border-radius:6px; resize:none; min-height:38px; max-height:160px;
+}
+#input:focus{outline:none; border-color:var(--cyan)}
+#sendbtn{
+  background:var(--cyan); color:#0b0f14; border:none; border-radius:6px;
+  font:inherit; font-weight:bold; padding:9px 16px; cursor:pointer;
+}
+#sendbtn:disabled{background:var(--line); color:var(--dim); cursor:default}
+#cancelbtn{
+  background:var(--panel2); color:var(--yellow); border:1px solid var(--line);
+  border-radius:6px; font:inherit; padding:9px 14px; cursor:pointer; display:none;
+}
+#hint{color:var(--dim); font-size:11px; margin-top:8px}
+#hint b{color:var(--dim)}
+
+/* confirmation */
+#confirmzone{display:none; border-top:1px solid var(--yellow); background:var(--panel); padding:14px 22px}
+#confirmzone.on{display:block}
+#confirmzone .hd{color:var(--yellow); font-weight:bold; margin-bottom:8px}
+#confirmzone .hd2{color:var(--yellow); margin-bottom:8px}
+#conftitle{color:var(--yellow); font-weight:bold; margin-bottom:4px}
+#confsummary{color:var(--text); margin-bottom:8px; font-weight:bold}
+#confdiff{
+  background:var(--bg); border:1px solid var(--line); border-radius:6px;
+  padding:10px 12px; overflow-x:auto; white-space:pre; max-height:300px;
+  overflow-y:auto; font-size:13px; margin-bottom:10px;
+}
+#confdiff .add{color:var(--green)}
+#confdiff .del{color:var(--red)}
+#confdiff .hunk{color:var(--blue)}
+#confdiff .meta{color:var(--dim)}
+#confirmbtns{display:flex; gap:10px}
+.btn{
+  border:none; border-radius:6px; font:inherit; font-weight:bold;
+  padding:8px 18px; cursor:pointer;
+}
+.btn.yes{background:var(--green); color:#0b0f14}
+.btn.no{background:var(--panel2); color:var(--text); border:1px solid var(--line)}
+.btn.once{background:var(--yellow); color:#0b0f14}
+
+/* ---- ecrans secondaires ---- */
+.page{flex:1; overflow-y:auto; padding:18px 26px}
+.page h2{
+  color:var(--cyan); font-size:16px; margin-bottom:14px; font-weight:bold;
+}
+.page .note{color:var(--dim); font-size:12px; margin-bottom:14px}
+table.grid{width:100%; border-collapse:collapse; margin:10px 0 20px; font-size:13px}
+table.grid th{
+  text-align:left; color:var(--cyan); font-weight:bold; padding:8px 10px;
+  border-bottom:1px solid var(--line); font-size:12px; letter-spacing:.5px;
+}
+table.grid td{padding:8px 10px; border-bottom:1px solid var(--line); vertical-align:top}
+table.grid tr:hover td{background:var(--panel2)}
+.tag{color:var(--dim)}
+.pid{color:var(--cyan)}
+.btn.small{padding:5px 12px; font-size:12px}
+.mono-dim{color:var(--dim); font-size:12px}
+fieldset{
+  border:1px solid var(--line); border-radius:8px; padding:14px 16px;
+  margin:0 0 18px; max-width:720px;
+}
+legend{color:var(--cyan); font-size:12px; padding:0 6px; letter-spacing:.5px}
+.row{display:flex; align-items:center; gap:10px; margin:8px 0}
+.row label{width:170px; color:var(--dim); font-size:12px}
+.row select,.row input[type=text],.row input[type=password]{
+  background:var(--bg); border:1px solid var(--line); color:var(--text);
+  font:inherit; padding:6px 8px; border-radius:5px; flex:1; min-width:0;
+}
+.row input[type=number]{width:110px}
+.row select:focus,.row input:focus{outline:none; border-color:var(--cyan)}
+.desc{color:var(--dim); font-size:11px; margin:2px 0 10px 180px}
+.btn.apply{background:var(--cyan); color:#0b0f14}
+.saved{color:var(--green); font-size:12px; margin-left:12px}
+#about p{margin:8px 0; max-width:640px}
+#about .dims{color:var(--dim); font-size:12px}
+#about .kv{color:var(--dim); margin-top:14px; font-size:13px; line-height:1.9}
+#about .kv b{color:var(--text)}
+.toolcard{
+  border:1px solid var(--line); border-radius:8px; padding:12px 16px;
+  margin:10px 0; max-width:720px; background:var(--panel);
+}
+.toolcard .name{color:var(--yellow); font-weight:bold}
+.toolcard .cat{
+  float:right; font-size:11px; color:var(--dim);
+  border:1px solid var(--line); border-radius:10px; padding:1px 8px;
+}
+.toolcard .desc{color:var(--text); margin:6px 0; font-size:13px}
+.toolcard .params{color:var(--dim); font-size:12px}
+.logtable .ms{text-align:right; color:var(--dim)}
+.empty{color:var(--dim); font-style:italic}
+</style>
+</head>
+<body>
+<div id="app">
+  <nav id="nav">
+    <div id="brand">
+      <div class="t">ZAgent</div>
+      <div class="s">agent de code - GLM via API z.ai</div>
+    </div>
+    <button class="nav-btn on" data-screen="chat">discussion</button>
+    <button class="nav-btn" data-screen="sessions">sessions</button>
+    <button class="nav-btn" data-screen="tools">outils</button>
+    <button class="nav-btn" data-screen="journal">journal</button>
+    <button class="nav-btn" data-screen="settings">parametres</button>
+    <button class="nav-btn" data-screen="about">a propos</button>
+    <div id="navfoot">
+      <div>projet : <span class="model" id="navroot">...</span></div>
+      <div>modele : <span class="model" id="navmodel">...</span></div>
+      <div>session : <span id="navsession">-</span></div>
+    </div>
+  </nav>
+  <main id="main">
+
+    <!-- ============ ecran discussion ============ -->
+    <section class="screen on" id="chat">
+      <div id="stream"></div>
+      <div id="confirmzone">
+        <div id="conftitle"></div>
+        <div id="confsummary"></div>
+        <pre id="confdiff"></pre>
+        <div id="confirmbtns">
+          <button class="btn yes" id="conf-yes">appliquer (o)</button>
+          <button class="btn once" id="conf-once">cette fois seulement (t)</button>
+          <button class="btn no" id="conf-no">refuser (n)</button>
+        </div>
+      </div>
+      <div id="inputzone">
+        <div id="promptrow">
+          <span class="gt">&gt;</span>
+          <textarea id="input" rows="1" placeholder="votre demande a l'agent"></textarea>
+          <button id="sendbtn">envoyer</button>
+          <button id="cancelbtn">interrompre</button>
+        </div>
+        <div id="hint">
+          <b>commandes locales :</b>
+          /taches affiche la liste de taches en cours |
+          /stats statistiques de la session |
+          /modele ID change de modele en cours de session |
+          /aide cette aide |
+          /quitter termine la session
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ ecran sessions ============ -->
+    <section class="screen page" id="sessions">
+      <h2>sessions enregistrees</h2>
+      <div class="note">votre conversation est sauvegardee sur disque a chaque tour ; cliquez sur reprendre pour continuer une session anterieure.</div>
+      <table class="grid" id="sessiontable">
+        <thead><tr>
+          <th>id</th><th>titre</th><th>messages</th><th>fournisseur</th><th>modele</th><th></th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+      <button class="btn no small" id="newsession">nouvelle session</button>
+    </section>
+
+    <!-- ============ ecran outils ============ -->
+    <section class="screen page" id="tools">
+      <h2>outils exposes au modele</h2>
+      <div class="note">l'agent peut appeler ces outils pendant la discussion ; les ecritures et commandes demandent une confirmation avec diff selon les modes de securite.</div>
+      <div id="toollist"></div>
+    </section>
+
+    <!-- ============ ecran journal ============ -->
+    <section class="screen page" id="journal">
+      <h2>journal des executions</h2>
+      <div class="note">chaque appel d'outil de la session courante, avec sa duree.</div>
+      <table class="grid logtable" id="logtable">
+        <thead><tr><th>outil</th><th>statut</th><th>duree</th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <div class="empty" id="logempty">aucune execution pour l'instant</div>
+    </section>
+
+    <!-- ============ ecran parametres ============ -->
+    <section class="screen page" id="settings">
+      <h2>parametres</h2>
+      <fieldset>
+        <legend>fournisseur et modele</legend>
+        <div class="row"><label>fournisseur</label>
+          <select id="set-provider"></select></div>
+        <div class="row"><label>modele</label>
+          <select id="set-model"></select></div>
+        <div class="row"><label>cle api</label>
+          <input type="password" id="set-key" placeholder="laisser vide pour garder la cle enregistree"></div>
+        <div class="desc">la cle n'est jamais ecrite dans config.json ; elle vit dans keys.json a cote, ou dans la variable d'environnement du fournisseur (ZAI_API_KEY pour z.ai).</div>
+      </fieldset>
+      <fieldset>
+        <legend>comportement de l'agent</legend>
+        <div class="row"><label>temperature</label>
+          <input type="number" id="set-temp" step="0.1" min="0" max="2"></div>
+        <div class="row"><label>hops max</label>
+          <input type="number" id="set-hops" min="1" max="40"></div>
+      </fieldset>
+      <fieldset>
+        <legend>securite</legend>
+        <div class="row"><label>lecture</label><select id="set-read">
+          <option value="auto">auto : autorise sans confirmation</option>
+          <option value="confirm">confirm : demande une confirmation</option>
+          <option value="deny">deny : refuse systematiquement</option>
+        </select></div>
+        <div class="row"><label>ecriture</label><select id="set-write">
+          <option value="auto">auto : autorise sans confirmation</option>
+          <option value="confirm">confirm : demande une confirmation avec diff</option>
+          <option value="deny">deny : refuse systematiquement</option>
+        </select></div>
+        <div class="row"><label>commandes</label><select id="set-shell">
+          <option value="auto">auto : autorise sans confirmation</option>
+          <option value="confirm">confirm : demande une confirmation</option>
+          <option value="deny"> refuse systematiquement</option>
+        </select></div>
+      </fieldset>
+      <button class="btn apply" id="applysettings">appliquer</button>
+      <span class="saved" id="savedmsg"></span>
+    </section>
+
+    <!-- ============ ecran a propos ============ -->
+    <section class="screen page" id="about">
+      <h2>a propos</h2>
+      <p>ZAgent est un agent de code : il discute, lit votre projet, propose des modifications avec diff, execute des commandes utiles et tient une liste de taches. La version desktop embarque le meme moteur que la ligne de commande, dans une fenetre native.</p>
+      <p class="dims">propulse par les modeles GLM de z.ai ; fonctionne aussi avec OpenRouter, Groq et NVIDIA NIM.</p>
+      <div class="kv" id="aboutkv"></div>
+    </section>
+
+  </main>
+</div>
+
+<script>
+"use strict";
+
+/* ===== etat local de l'UI ===== */
+const S = {
+  running:false, pendingConfirm:null, streamEl:null,
+  cursorEl:null, agentBody:null, todos:[], stats:{hops:0,tokens:0,tools:0},
+};
+const $ = id => document.getElementById(id);
+const stream = () => $("stream");
+
+/* ===== navigation entre ecrans ===== */
+document.querySelectorAll(".nav-btn").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".nav-btn").forEach(b => b.classList.remove("on"));
+    document.querySelectorAll(".screen").forEach(s => s.classList.remove("on"));
+    btn.classList.add("on");
+    $(btn.dataset.screen).classList.add("on");
+    if (btn.dataset.screen === "sessions") loadSessions();
+    if (btn.dataset.screen === "tools") loadTools();
+    if (btn.dataset.screen === "journal") loadLog();
+    if (btn.dataset.screen === "settings") loadStateForSettings();
+    if (btn.dataset.screen === "about") loadAbout();
+  });
+});
+
+/* ===== rendu du flux ===== */
+function banner(){
+  const el = document.createElement("div");
+  el.className = "rule";
+  el.textContent = "ZAgent";
+  stream().appendChild(el);
+  const sub = document.createElement("div");
+  sub.className = "subtitle";
+  sub.textContent = "agent de code en ligne de commande - GLM via API z.ai";
+  stream().appendChild(sub);
+}
+function messageUser(text){
+  const el = document.createElement("div");
+  el.className = "msg user";
+  const who = document.createElement("div");
+  who.className = "who";
+  who.textContent = "vous >";
+  const body = document.createElement("div");
+  body.className = "body";
+  body.textContent = text;
+  el.appendChild(who); el.appendChild(body);
+  stream().appendChild(el);
+}
+function toolEvent(name, status, detail){
+  const el = document.createElement("div");
+  el.className = "tooline";
+  const running = status === "...";
+  const ok = status === "ok";
+  el.innerHTML = "";
+  const n = document.createElement("span"); n.className="name";
+  n.textContent = "[" + name + "] ";
+  const m = document.createElement("span");
+  m.className = ok ? "ok" : (running ? "ok dim" : "err");
+  m.textContent = (ok ? "OK " : (running ? "..." : "!! "));
+  el.appendChild(n); el.appendChild(m);
+  if (detail){
+    const d = document.createElement("span"); d.className="detail";
+    d.textContent = detail;
+    el.appendChild(d);
+  }
+  stream().appendChild(el);
+}
+/* rendu markdown minimal et sur : titres, gras, listes, code, liens */
+function renderMarkdown(container, text){
+  const lines = text.split("\n");
+  let html = "", inCode = false, inList = false, para = [];
+  const inline = s => s
+    .replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")
+    .replace(/`([^`]+)`/g,"<code>$1</code>")
+    .replace(/\*\*([^*]+)\*\*/g,"<b>$1</b>")
+    .replace(/\[([^\]]+)\]\(([^)]+)\)/g,"<a href='$2' target='_blank'>$1</a>");
+  const flushPara = () => {
+    if (para.length){
+      html += "<p>" + para.map(inline).join("<br>") + "</p>";
+      para = [];
+    }
+  };
+  const closeList = () => {
+    if (inList){ html += "</ul>"; inList = false; }
+  };
+  for (const raw of lines){
+    const line = raw.replace(/\s+$/,"");
+    if (line.startsWith("```")){
+      flushPara(); closeList();
+      html += inCode ? "</code></pre>" : "<pre><code>";
+      inCode = !inCode;
+      continue;
+    }
+    if (inCode){ html += raw + "\n"; continue; }
+    if (/^\s*$/.test(line)){ flushPara(); closeList(); continue; }
+    const h = line.match(/^(#{1,4})\s+(.*)/);
+    if (h){
+      flushPara(); closeList();
+      const lvl = Math.min(h[1].length,3);
+      html += "<h"+lvl+">" + inline(h[2]) + "</h"+lvl+">";
+      continue;
+    }
+    const li = line.match(/^\s*[-*]\s+(.*)/);
+    if (li){
+      flushPara();
+      if (!inList){ html += "<ul>"; inList = true; }
+      html += "<li>" + inline(li[1]) + "</li>";
+      continue;
+    }
+    if (line.startsWith("> ")){
+      flushPara(); closeList();
+      html += "<blockquote>" + inline(line.slice(2)) + "</blockquote>";
+      continue;
+    }
+    closeList();
+    para.push(line);
+  }
+  flushPara(); closeList();
+  if (inCode) html += "</code></pre>";
+  container.innerHTML = html;
+}
+function messageAgentFinal(text){
+  removeCursor();
+  const el = document.createElement("div");
+  el.className = "msg agent md";
+  const who = document.createElement("div");
+  who.className = "who";
+  who.textContent = "zagent >";
+  const body = document.createElement("div");
+  body.className = "body";
+  el.appendChild(who); el.appendChild(body);
+  stream().appendChild(el);
+  S.agentBody = body;
+  renderMarkdown(body, text);
+}
+function agentStream(chunk){
+  if (!S.agentBody){
+    const el = document.createElement("div");
+    el.className = "msg agent md";
+    const who = document.createElement("div");
+    who.className = "who";
+    who.textContent = "zagent >";
+    const body = document.createElement("div");
+    body.className = "body";
+    el.appendChild(who); el.appendChild(body);
+    stream().appendChild(el);
+    S.agentBody = body;
+    S.agentBody.innerHTML = "";
+    addCursor();
+  }
+  S.agentBody.insertAdjacentText("beforeend", chunk);
+  if (S.cursorEl) S.cursorEl.remove(), addCursor();
+  autoscroll();
+}
+function addCursor(){
+  const c = document.createElement("span");
+  c.className = "cursor";
+  S.agentBody.appendChild(c);
+  S.cursorEl = c;
+}
+function removeCursor(){
+  if (S.cursorEl){ S.cursorEl.remove(); S.cursorEl = null; }
+  S.agentBody = null;
+}
+function errorBox(text){
+  removeCursor();
+  const el = document.createElement("div");
+  el.className = "errorbox";
+  const hd = document.createElement("div");
+  hd.className = "hd";
+  hd.textContent = "erreur";
+  const body = document.createElement("div");
+  body.textContent = text;
+  el.appendChild(hd); el.appendChild(body);
+  stream().appendChild(el);
+}
+function infoLine(text){
+  const el = document.createElement("div");
+  el.className = "infobox";
+  el.textContent = text;
+  stream().appendChild(el);
+}
+function statsLine(st){
+  const el = document.createElement("div");
+  el.className = "statline";
+  el.textContent = "hop " + (st.hops||0) + " | ~" +
+    ((st.tokens_in||0)+(st.tokens_out||0)) + " tokens | " +
+    (st.tools||0) + " appels d'outils";
+  stream().appendChild(el);
+}
+function todosView(todos){
+  if (!todos || !todos.length) return;
+  const box = document.createElement("div");
+  box.className = "todos";
+  const hd = document.createElement("div");
+  hd.className = "hd";
+  hd.textContent = "taches";
+  box.appendChild(hd);
+  const table = document.createElement("table");
+  for (const t of todos){
+    const tr = document.createElement("tr");
+    if (t.done) tr.className = "done";
+    else if (t.active) tr.className = "active";
+    const st = document.createElement("td");
+    st.className = "st";
+    st.textContent = t.done ? "x" : (t.active ? "-" : " ");
+    const tx = document.createElement("td");
+    tx.textContent = t.text || "";
+    tr.appendChild(st); tr.appendChild(tx);
+    table.appendChild(tr);
+  }
+  box.appendChild(table);
+  stream().appendChild(box);
+}
+function autoscroll(){
+  const s = stream();
+  s.scrollTop = s.scrollHeight;
+}
+
+/* ===== confirmation ===== */
+function showConfirm(conf){
+  S.pendingConfirm = conf;
+  $("conftitle").textContent = conf.title +
+    (conf.path ? " : " + conf.path : "");
+  $("confsummary").textContent = conf.summary || "";
+  const pre = $("confdiff");
+  pre.textContent = "";
+  const lines = (conf.diff || "").split("\n");
+  for (const line of lines){
+    const span = document.createElement("span");
+    if (line.startsWith("+")) span.className = "add";
+    else if (line.startsWith("-")) span.className = "del";
+    else if (line.startsWith("@@")) span.className = "hunk";
+    else if (line.startsWith("---") || line.startsWith("+++")) span.className = "meta";
+    span.textContent = line + "\n";
+    pre.appendChild(span);
+  }
+  $("confirmzone").classList.add("on");
+}
+function hideConfirm(){
+  S.pendingConfirm = null;
+  $("confirmzone").classList.remove("on");
+}
+async function decide(accept, autoRest){
+  if (!S.pendingConfirm) return;
+  await fetch("/confirm", {
+    method:"POST",
+    headers:{"Content-Type":"application/json"},
+    body: JSON.stringify({accept, auto_rest: autoRest}),
+  });
+  hideConfirm();
+  if (autoRest) infoLine("auto-accept active pour ce tour");
+}
+$("conf-yes").addEventListener("click", () => decide(true, false));
+$("conf-no").addEventListener("click", () => decide(false, false));
+$("conf-once").addEventListener("click", () => decide(true, true));
+
+/* ===== envoi ===== */
+async function send(){
+  const input = $("input");
+  const text = input.value.trim();
+  if (!text || S.running) return;
+  input.value = "";
+  input.style.height = "auto";
+  messageUser(text);
+  setBusy(true);
+  S.stats = {hops:0, tokens:0, tools:0};
+  try {
+    const r = await fetch("/send", {
+      method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({text}),
+    });
+    if (!r.ok){
+      const e = await r.json().catch(()=>({}));
+      errorBox(e.error || "envoi impossible");
+      setBusy(false);
+    }
+  } catch(err){
+    errorBox("reseau indisponible : " + err.message);
+    setBusy(false);
+  }
+}
+$("sendbtn").addEventListener("click", send);
+$("cancelbtn").addEventListener("click", async () => {
+  await fetch("/cancel", {method:"POST"});
+});
+function setBusy(busy){
+  S.running = busy;
+  $("sendbtn").disabled = busy;
+  $("cancelbtn").style.display = busy ? "inline-block" : "none";
+}
+
+/* ===== commandes locales ===== */
+async function localCommand(line){
+  const parts = line.split(/\s+/);
+  const cmd = parts[0].toLowerCase();
+  const arg = parts.slice(1).join(" ");
+  if (["/quitter","/quit","/exit"].includes(cmd)){
+    infoLine("fin de session");
+    setBusy(false);
+    return true;
+  }
+  if (["/aide","/help","/?"].includes(cmd)){
+    infoLine("commandes locales :\n" +
+      "  /taches      affiche la liste de taches en cours\n" +
+      "  /stats       statistiques de la session\n" +
+      "  /modele ID   change de modele en cours de session\n" +
+      "  /aide        cette aide\n" +
+      "  /quitter     termine la session");
+    return true;
+  }
+  if (["/taches","/todos"].includes(cmd)){
+    todosView(S.todos);
+    return true;
+  }
+  if (cmd === "/stats"){
+    const st = await getState();
+    infoLine("modele : " + st.model + " | fournisseur : " + st.provider +
+      "\nsession : " + st.session_id + " | " + st.message_count +
+      " messages | ~" + st.token_estimate + " tokens estimes");
+    return true;
+  }
+  if (["/modele","/model"].includes(cmd)){
+    if (arg){
+      await fetch("/model", {
+        method:"POST", headers:{"Content-Type":"application/json"},
+        body: JSON.stringify({model: arg}),
+      });
+      infoLine("modele change : " + arg);
+      refreshNav();
+    } else {
+      const st = await getState();
+      infoLine("modeles disponibles : " +
+        st.models.map(m => m.id).join(", "));
+    }
+    return true;
+  }
+  return false;
+}
+$("input").addEventListener("keydown", async (e) => {
+  if (e.key === "Enter" && !e.shiftKey){
+    e.preventDefault();
+    const v = $("input").value.trim();
+    if (v.startsWith("/")){
+      if (await localCommand(v)) { $("input").value=""; return; }
+    }
+    send();
+  }
+});
+$("input").addEventListener("input", () => {
+  const t = $("input");
+  t.style.height = "auto";
+  t.style.height = Math.min(t.scrollHeight, 160) + "px";
+});
+
+/* ===== SSE : evenements du serveur ===== */
+function connectEvents(){
+  const es = new EventSource("/events");
+  es.addEventListener("state", (e) => {
+    const st = JSON.parse(e.data);
+    S.todos = st.todos || [];
+    refreshNav(st);
+  });
+  es.addEventListener("agent", (e) => {
+    const ev = JSON.parse(e.data);
+    handleEvent(ev);
+  });
+}
+function handleEvent(ev){
+  switch(ev.kind){
+    case "delta": agentStream(ev.text); break;
+    case "tool_start": toolEvent(ev.name, "...", ""); break;
+    case "tool_done":
+      toolEvent(ev.name, ev.ok ? "ok" : "err", ev.detail || "");
+      todosView(S.todos);
+      break;
+    case "confirm_request":
+      try {
+        const conf = JSON.parse(ev.text);
+        conf.diff = ev.detail;
+        showConfirm(conf);
+      } catch(err){ /* donnees illisibles : ignore */ }
+      break;
+    case "error": errorBox(ev.message); break;
+    case "turn_end":
+      removeCursor();
+      if (ev.stats) statsLine(ev.stats);
+      setBusy(false);
+      refreshNav();
+      break;
+    case "idle":
+      if (S.pendingConfirm) hideConfirm();
+      setBusy(false);
+      refreshNav();
+      break;
+  }
+}
+
+/* ===== etat et affichage ===== */
+async function getState(){
+  const r = await fetch("/state");
+  const d = await r.json();
+  return d.state;
+}
+async function refreshNav(st){
+  if (!st) st = await getState().catch(()=>null);
+  if (!st) return;
+  S.todos = st.todos || [];
+  $("navroot").textContent = shortPath(st.root);
+  $("navmodel").textContent = st.model;
+  $("navsession").textContent = st.session_id;
+  document.title = "ZAgent";
+}
+function shortPath(p){
+  if (!p) return "-";
+  const parts = p.split(/[\\/]/).filter(Boolean);
+  return parts.slice(-2).join("/");
+}
+function loadAbout(){
+  getState().then(st => {
+    $("aboutkv").innerHTML =
+      "version : <b>" + (st.version || "-") + "</b><br>" +
+      "fournisseur : <b>" + st.provider + "</b> - " +
+      "modele : <b>" + st.model + "</b><br>" +
+      "projet : <b>" + st.root + "</b><br>" +
+      "securite : lecture " + st.read_mode + ", ecriture " + st.write_mode +
+      ", commandes " + st.shell_mode + "<br>" +
+      "sessions : " + st.message_count + " messages dans la session courante";
+  });
+}
+async function loadSessions(){
+  const r = await fetch("/sessions");
+  const list = await r.json();
+  const tbody = $("sessiontable").querySelector("tbody");
+  tbody.innerHTML = "";
+  if (!list.length){
+    tbody.innerHTML = "<tr><td colspan='6' class='empty'>aucune session enregistree</td></tr>";
+    return;
+  }
+  for (const s of list){
+    const tr = document.createElement("tr");
+    const when = new Date(s.created * 1000).toLocaleString("fr-FR");
+    tr.innerHTML =
+      "<td class='pid'>" + s.id + "</td>" +
+      "<td>" + (s.title || "-") + "<br><span class='mono-dim'>" + when + "</span></td>" +
+      "<td style='text-align:right'>" + s.messages + "</td>" +
+      "<td class='tag'>" + (s.provider || "-") + "</td>" +
+      "<td class='tag'>" + (s.model || "-") + "</td>" +
+      "<td><button class='btn no small'>reprendre</button></td>";
+    tr.querySelector("button").addEventListener("click", () => resumeSession(s.id));
+    tbody.appendChild(tr);
+  }
+}
+async function resumeSession(id){
+  const r = await fetch("/resume", {
+    method:"POST", headers:{"Content-Type":"application/json"},
+    body: JSON.stringify({id}),
+  });
+  if (!r.ok){
+    const e = await r.json().catch(()=>({}));
+    infoLine(e.error || "session introuvable");
+    return;
+  }
+  const d = await r.json();
+  // affichage de l'historique repris dans le flux de discussion
+  stream().innerHTML = "";
+  banner();
+  infoLine("reprise de la session " + d.session.id +
+    " (" + (d.session.title || "sans titre") + ")");
+  for (const m of (d.history || [])){
+    if (m.role === "user") messageUser(m.content);
+    else if (m.role === "agent") messageAgentFinal(m.content);
+    else if (m.role === "outil") toolEvent(m.content, "...");
+    else if (m.role === "resultat") toolEvent("resultat", "ok", firstLine(m.content));
+    else if (m.role === "resume") infoLine(m.content);
+  }
+  refreshNav();
+  showScreen("chat");
+}
+function firstLine(s){
+  return (s || "").split("\n")[0].slice(0,120);
+}
+$("newsession").addEventListener("click", async () => {
+  await fetch("/new", {method:"POST"});
+  stream().innerHTML = "";
+  banner();
+  infoLine("nouvelle session");
+  refreshNav();
+  showScreen("chat");
+});
+function showScreen(name){
+  document.querySelectorAll(".nav-btn").forEach(b => {
+    b.classList.toggle("on", b.dataset.screen === name);
+  });
+  document.querySelectorAll(".screen").forEach(s => {
+    s.classList.toggle("on", s.id === name);
+  });
+}
+
+/* ===== outils ===== */
+async function loadTools(){
+  const r = await fetch("/tools");
+  const list = await r.json();
+  const box = $("toollist");
+  box.innerHTML = "";
+  for (const t of list){
+    const fn = t.function || {};
+    const card = document.createElement("div");
+    card.className = "toolcard";
+    const params = Object.keys((fn.parameters||{}).properties || {});
+    const req = ((fn.parameters||{}).required)||[];
+    const head = document.createElement("div");
+    const name = document.createElement("span");
+    name.className = "name";
+    name.textContent = fn.name;
+    const cat = document.createElement("span");
+    cat.className = "cat";
+    cat.textContent = (fn.name === "run_command") ? "shell" :
+      (["read_file","list_dir","search_in_files","update_todos"].includes(fn.name) ? "lecture" : "ecriture");
+    head.appendChild(name); head.appendChild(cat);
+    const desc = document.createElement("div");
+    desc.className = "desc";
+    desc.textContent = fn.description || "";
+    const pr = document.createElement("div");
+    pr.className = "params";
+    pr.textContent = "parametres : " + (params.length
+      ? params.map(p => p + (req.includes(p) ? "" : " (optionnel)")).join(", ")
+      : "aucun");
+    card.appendChild(head); card.appendChild(desc); card.appendChild(pr);
+    box.appendChild(card);
+  }
+}
+
+/* ===== journal ===== */
+async function loadLog(){
+  const r = await fetch("/log");
+  const list = await r.json();
+  const tbody = $("logtable").querySelector("tbody");
+  tbody.innerHTML = "";
+  $("logempty").style.display = list.length ? "none" : "block";
+  for (const e of list.slice(-50).reverse()){
+    const tr = document.createElement("tr");
+    const ok = e.status === "ok";
+    tr.innerHTML =
+      "<td class='pid'>" + e.name + "</td>" +
+      "<td style='color:" + (ok ? "var(--green)" : "var(--red)") + "'>" +
+        (ok ? "OK" : "!!") + (e.error ? " " + e.error : "") + "</td>" +
+      "<td class='ms'>" + e.ms + " ms</td>";
+    tbody.appendChild(tr);
+  }
+}
+
+/* ===== parametres ===== */
+async function loadStateForSettings(){
+  const st = await getState();
+  const provSel = $("set-provider");
+  provSel.innerHTML = "";
+  for (const p of st.providers){
+    const opt = document.createElement("option");
+    opt.value = p; opt.textContent = p;
+    provSel.appendChild(opt);
+  }
+  provSel.value = st.provider;
+  fillModels(st.models, st.model);
+  $("set-temp").value = st.temperature !== undefined ? st.temperature : 0.3;
+  $("set-hops").value = st.max_hops !== undefined ? st.max_hops : 12;
+  $("set-read").value = st.read_mode;
+  $("set-write").value = st.write_mode;
+  $("set-shell").value = st.shell_mode;
+  provSel.onchange = async () => {
+    // recharger la liste de modeles du fournisseur choisi
+    const st2 = await getState();
+    const models = st2.models.filter(m => true);
+    // la liste depend du fournisseur : on demande l'etat apres changement
+    fillModels(models, null);
+  };
+}
+function fillModels(models, selected){
+  const sel = $("set-model");
+  sel.innerHTML = "";
+  for (const m of models){
+    const opt = document.createElement("option");
+    opt.value = m.id; opt.textContent = m.label || m.id;
+    sel.appendChild(opt);
+  }
+  if (selected) sel.value = selected;
+}
+$("applysettings").addEventListener("click", async () => {
+  const body = {
+    provider: $("set-provider").value,
+    model: $("set-model").value,
+    temperature: parseFloat($("set-temp").value),
+    max_hops: parseInt($("set-hops").value, 10),
+    read_mode: $("set-read").value,
+    write_mode: $("set-write").value,
+    shell_mode: $("set-shell").value,
+  };
+  const key = $("set-key").value.trim();
+  if (key) body.api_key = key;
+  const r = await fetch("/config", {
+    method:"POST", headers:{"Content-Type":"application/json"},
+    body: JSON.stringify(body),
+  });
+  const msg = $("savedmsg");
+  if (r.ok){
+    msg.textContent = "configuration mise a jour";
+    $("set-key").value = "";
+    refreshNav();
+  } else {
+    const e = await r.json().catch(()=>({}));
+    msg.textContent = e.error || "mise a jour impossible";
+    msg.style.color = "var(--red)";
+  }
+  setTimeout(() => { msg.textContent = ""; }, 4000);
+});
+
+/* ===== demarrage ===== */
+banner();
+refreshNav();
+connectEvents();
+$("input").focus();
+</script>
+</body>
+</html>

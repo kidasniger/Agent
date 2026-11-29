@@ -1,8 +1,9 @@
 # ZAgent
 
-Agent de code en ligne de commande pour Windows, propulse par GLM via l'API z.ai.
-Logiciel libre sous licence MIT, sans emoji ni dependance exotique : Python 3.10+,
-rich et requests.
+Agent de code pour Windows, propulse par GLM via l'API z.ai, en deux formes :
+une **application de bureau** (`ZAgent.exe`, fenetre native, aucune
+installation) et une **ligne de commande** Python. Logiciel libre sous licence
+MIT, sans emoji ni dependance exotique.
 
 ## Apercu
 
@@ -21,7 +22,28 @@ Le fichier calc.py a ete corrige : la fonction add retourne desormais la somme
 de a et b.
 ```
 
-## Installation
+## Application de bureau (ZAgent.exe)
+
+L'application de bureau reproduit la console a l'identique dans une fenetre
+native : memes ecrans (discussion, sessions, outils, journal, parametres,
+a propos), memes libelles, memes confirmations avec diff, memes commandes
+locales (`/taches`, `/stats`, `/modele`, `/aide`, `/quitter`). Le moteur Go
+embarque est un port fidele du moteur Python (memes outils, meme politique
+de securite, meme format de sessions sur disque).
+
+- un seul fichier `ZAgent.exe`, ~7 Mo, aucune installation ni DLL a copier ;
+  le rendu utilise WebView2 (Edge), preinstalle sur Windows 10 et 11
+- telechargement : page Releases du depot GitHub
+- lancement : double-clic (le projet ouvert est le dossier courant) ou
+  `ZAgent.exe` depuis le dossier de votre projet pour l'ouvrir en racine
+- la cle API se regle dans l'ecran parametres (stockee dans
+  `%APPDATA%\zagent\keys.json`, jamais dans config.json) ou reste la
+  variable d'environnement `ZAI_API_KEY`
+- code source : dossier `desktop/` (Go 1.23, sans CGO, cross-compile depuis
+  Linux) ; `go test ./...` y passe 60 tests, dont le pont HTTP et un
+  fournisseur mock
+
+## Installation (ligne de commande)
 
 ### Prerequis
 
@@ -160,10 +182,21 @@ bout en bout complet (lecture, ecriture confirmee, reponse finale).
 ## Architecture
 
 ```
-src/zagent/
+desktop/                       application de bureau (Go, sans CGO)
+  cmd/zagent-desktop/          fenetre native WebView2 (+ variante dev navigateur)
+  internal/
+    agent/        boucle agentique : modele -> outils -> modele -> reponse
+    bridge/       serveur HTTP local : pont UI <-> noyau (SSE, confirmations)
+    provider/     client HTTP/SSE OpenAI-compatible + repli de modele
+    security/     confinement de chemins, commandes, modes de permission
+    session/      historique persiste et compaction de contexte
+    tools/         7 outils + diff unifie (identiques au Python)
+    ui/            page HTML/CSS/JS embarquee dans le binaire
+    mock/          faux fournisseur SSE pour tests et demo
+src/zagent/                    ligne de commande (Python)
   cli.py           point d'entree, sous-commandes
   runtime.py       boucles ask et interactive, rendu des evenements
-  agent.py         boucle agentique : modele -> outils -> modele -> reponse
+  agent.py         boucle agentique (reference du port Go)
   ui.py            rendu rich : diffs, todos, confirmations
   uihooks.py       pont agent -> interface
   demo.py          scenario autonome hors ligne
@@ -177,9 +210,9 @@ src/zagent/
   tools/
     base.py        7 outils : read_file, write_file, edit_file, list_dir,
                    search_in_files, run_command, update_todos
-tests/
-  fake_server.py   faux GLM en SSE pour les tests et la demo
-  test_security.py test_tools.py test_core.py test_e2e.py
+tests/ (Python)                 62 tests
+desktop/internal/** (Go)       60 tests + race detector
+  faux GLM en SSE pour les tests et la demo
 ```
 
 ## Limites connues
