@@ -3,6 +3,7 @@ name: Build Windows EXE
 on:
   push:
     branches: [main, desktop-compose]
+    tags: ['v*']
   workflow_dispatch:
 
 jobs:
@@ -24,7 +25,7 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
 
       - name: Build release EXE
-        run: .\\gradlew.bat :packageReleaseExe --no-daemon -PZAGENT_VERSION_NAME=2.0.0 -PZAGENT_VERSION_CODE=2
+        run: .\\gradlew.bat :packageReleaseExe --no-daemon -PZAGENT_VERSION_NAME=2.0.1 -PZAGENT_VERSION_CODE=3
         shell: cmd
 
       - name: Build distribution ZIP

@@ -97,11 +97,15 @@ compose.desktop {
             copyright = "© 2026 kidasniger"
             version = appVersionName
             modules("java.net.http", "jdk.crypto.ec")
-            // Windows : icône + nom du menu démarrer
+            // Windows : icône + raccourcis bureau et menu démarrer
             windows {
                 console = false
                 dirChooser = true
                 perUserInstall = true
+                shortcut = true
+                menu = true
+                menuGroup = "ZAgent"
+                shortcutName = "ZAgent"
                 upgradeUuid = "8f3e42d1-9b6c-4d9e-a5f2-7c1d84e6b3aa"
                 iconFile = file("src/main/icon.ico")
             }
