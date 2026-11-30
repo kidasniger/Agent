@@ -7,8 +7,8 @@ package com.zagent.app
  */
 object BuildConfig {
     const val DEBUG: Boolean = false
-    const val VERSION_CODE: Int = 2
-    const val VERSION_NAME: String = "2.0.0"
+    const val VERSION_CODE: Int = 3
+    const val VERSION_NAME: String = "2.0.1"
     const val ZAGENT_GITHUB_OWNER: String = "kidasniger"
     const val ZAGENT_GITHUB_REPO: String = "Agent"
     const val APPLICATION_ID: String = "com.zagent"

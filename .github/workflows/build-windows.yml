@@ -40,6 +40,10 @@ jobs:
           if ($exe) { Copy-Item $exe.FullName artifacts/ZAgent.exe }
           $zip = Get-ChildItem -Recurse -Filter "*.zip" build/compose/binaries/ | Select-Object -First 1
           if ($zip) { Copy-Item $zip.FullName artifacts/ZAgent-windows.zip }
+          # Lanceur de secours : contourne "Failed to launch JVM" (jpackage)
+          if (Test-Path "scripts/ZAgent-Secours.bat") { Copy-Item "scripts/ZAgent-Secours.bat" artifacts/ }
+          # Guide de demarrage rapide
+          if (Test-Path "scripts/DEMARRAGE-WINDOWS.md") { Copy-Item "scripts/DEMARRAGE-WINDOWS.md" artifacts/ }
           if ((Get-ChildItem artifacts).Count -gt 0) {
             Get-ChildItem artifacts | ForEach-Object {
               $hash = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()

@@ -105,7 +105,6 @@ compose.desktop {
                 shortcut = true
                 menu = true
                 menuGroup = "ZAgent"
-                shortcutName = "ZAgent"
                 upgradeUuid = "8f3e42d1-9b6c-4d9e-a5f2-7c1d84e6b3aa"
                 iconFile = file("src/main/icon.ico")
             }
